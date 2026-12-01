@@ -15,6 +15,11 @@ class SignatureController extends ChangeNotifier {
 
   void setAspect(double aspect) => _aspect = aspect;
 
+  /// Carga trazos guardados (visita en ejecución que se retoma).
+  void restoreStrokes(List<List<ui.Offset>> saved) {
+    _strokes.addAll(saved);
+  }
+
   void startStroke(ui.Offset point) {
     _strokes.add([point]);
     notifyListeners();

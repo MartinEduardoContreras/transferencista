@@ -304,7 +304,8 @@ void main() {
 
   test('open arranca sin datos de prueba y después lee lo ya guardado', () async {
     final store = MemoryStore();
-    final first = await AppRepository.open(store);
+    const service = FakeLocationService(LocationResult.failure(LocationFailure.unavailable));
+    final first = await AppRepository.open(store, locationService: service);
     expect(first.pharmacies, isEmpty);
     expect(first.visits, isEmpty);
 
@@ -330,7 +331,7 @@ void main() {
       ],
     ));
 
-    final second = await AppRepository.open(store);
+    final second = await AppRepository.open(store, locationService: service);
     expect(second.pharmacies.length, 1);
     expect(second.pharmacyById('ph-persistida')?.name, 'Farmacia Persistida');
     expect(second.planIds(DateTime(2026, 11, 21)), ['ph-persistida']);

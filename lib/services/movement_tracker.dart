@@ -41,6 +41,12 @@ class MovementTracker {
 
   bool get isOutside => _outside;
 
+  /// Recupera los puntos de un trayecto guardado (visita en ejecución al reabrir la app).
+  void restorePoints(List<TrackPoint> saved) {
+    _points.addAll(saved);
+    if (saved.isNotEmpty) _lastLogged = saved.last.time;
+  }
+
   TrackEvent onPosition(GeoPoint position, DateTime now) {
     final distance = distanceMeters(site, position);
     final outside = distance > radiusMeters;

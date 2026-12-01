@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -11,7 +13,15 @@ import '../models/visit_photo.dart';
 import 'local_store.dart';
 
 const _dbName = 'transferencista.db';
-const _dbVersion = 6;
+const _dbVersion = 7;
+
+/// Visita en ejecución (un solo registro, id = 1), guardada como JSON. Se creó en la
+/// versión 7 para no perder la visita si la app se cierra antes de finalizarla.
+const _activeVisitTable = '''
+  CREATE TABLE active_visit (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data TEXT NOT NULL
+  )''';
 
 /// Transferencias (pedidos) de una visita. Se creó en la versión 4.
 const _visitTransfersTable = '''
@@ -107,6 +117,7 @@ const _schema = <String>[
     acc REAL NOT NULL,
     distance REAL NOT NULL
   )''',
+  _activeVisitTable,
 ];
 
 /// Implementación del almacenamiento local con SQLite (sqflite).
@@ -144,6 +155,9 @@ class SqfliteStore implements LocalStore {
         if (oldVersion < 6) {
           await db.execute("ALTER TABLE visits ADD COLUMN training_notes TEXT NOT NULL DEFAULT ''");
         }
+        if (oldVersion < 7) {
+          await db.execute(_activeVisitTable);
+        }
       },
     );
     return SqfliteStore._(db);
@@ -158,6 +172,7 @@ class SqfliteStore implements LocalStore {
     final photoRows = await _db.query('visit_photos', orderBy: 'id');
     final trackRows = await _db.query('track_points', orderBy: 'id');
     final planRows = await _db.query('plan_items', orderBy: 'day, position');
+    final activeRows = await _db.query('active_visit');
 
     final productsByVisit = <String, List<ProductRecord>>{};
     for (final row in productRows) {
@@ -227,7 +242,24 @@ class SqfliteStore implements LocalStore {
           ),
       ],
       plans: plans,
+      activeVisit: activeRows.isEmpty
+          ? null
+          : jsonDecode(activeRows.single['data'] as String) as Map<String, Object?>,
     );
+  }
+
+  @override
+  Future<void> saveActiveVisit(Map<String, Object?> data) async {
+    await _db.insert(
+      'active_visit',
+      {'id': 1, 'data': jsonEncode(data)},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> clearActiveVisit() async {
+    await _db.delete('active_visit');
   }
 
   @override
@@ -336,6 +368,9 @@ class SqfliteStore implements LocalStore {
           'distance': point.distanceFromSiteMeters,
         });
       }
+
+      // La visita ya está guardada: deja de estar en ejecución, en la misma transacción.
+      await txn.delete('active_visit');
     });
   }
 

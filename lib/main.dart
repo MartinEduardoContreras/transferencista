@@ -9,11 +9,12 @@ import 'services/geolocator_location_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await SqfliteStore.open();
-  final repository = await AppRepository.open(store);
+  const locationService = GeolocatorLocationService();
+  final repository = await AppRepository.open(store, locationService: locationService);
   runApp(
     TransferencistaApp(
       repository: repository,
-      locationService: const GeolocatorLocationService(),
+      locationService: locationService,
     ),
   );
 }

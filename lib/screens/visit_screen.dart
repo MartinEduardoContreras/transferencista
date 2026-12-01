@@ -146,7 +146,18 @@ class _VisitScreenState extends State<VisitScreen> {
         ),
       ),
     );
-    if (record != null && mounted) draft.putRecord(record);
+    if (record == null || !mounted) return;
+    // Después de la cantidad, pasa directo al detalle del producto. Si la persona
+    // sale sin guardar, la cantidad ya elegida se conserva.
+    final detailed = await Navigator.of(context).push<ProductRecord>(
+      MaterialPageRoute(
+        builder: (_) => ProductCheckScreen(
+          product: record.product,
+          initial: record,
+        ),
+      ),
+    );
+    if (mounted) draft.putRecord(detailed ?? record);
   }
 
   /// Completa o corrige el registro de un producto ya agregado.

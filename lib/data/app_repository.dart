@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/pharmacy.dart';
 import '../models/product_record.dart';
 import '../models/visit.dart';
+import '../services/location_service.dart';
 import 'local_store.dart';
 import 'product_catalog.dart';
 import 'visit_draft.dart';
@@ -27,15 +28,75 @@ class AppRepository extends ChangeNotifier {
         _store = store ?? MemoryStore();
 
   /// Abre el repositorio desde el almacenamiento local. No carga datos de prueba:
-  /// la app inicia limpia y solo muestra lo que se registra.
-  static Future<AppRepository> open(LocalStore store) async {
+  /// la app inicia limpia y solo muestra lo que se registra. Si la app se cerró con
+  /// una visita en ejecución, la retoma tal como quedó guardada.
+  static Future<AppRepository> open(
+    LocalStore store, {
+    required LocationService locationService,
+  }) async {
     final snapshot = await store.loadSnapshot();
-    return AppRepository(
+    final repository = AppRepository(
       pharmacies: snapshot.pharmacies,
       visits: snapshot.visits,
       plans: snapshot.plans,
       store: store,
     );
+    final saved = snapshot.activeVisit;
+    if (saved != null) {
+      final pharmacy = repository.pharmacyById(saved['pharmacy_id'] as String);
+      if (pharmacy != null) {
+        final draft = VisitDraft.fromJson(
+          saved,
+          pharmacy: pharmacy,
+          locationService: locationService,
+        );
+        repository._activeVisit = draft;
+        repository._watchActive(draft);
+      }
+    }
+    return repository;
+  }
+
+  // Escrituras al almacenamiento local, en orden. Así una visita terminada no
+  // puede quedar "en ejecución" por una escritura pendiente de la visita anterior.
+  Future<void> _queue = Future.value();
+
+  // Evita encolar muchas escrituras seguidas de la visita en ejecución: la que se
+  // ejecuta siempre guarda el estado más reciente.
+  bool _activeWriteQueued = false;
+
+  /// Espera a que se guarden los cambios pendientes (útil en pruebas).
+  Future<void> get pendingWrites => _queue;
+
+  Future<void> _enqueue(Future<void> Function() write) {
+    final next = _queue.then((_) => write());
+    _queue = next.catchError((Object error) {
+      debugPrint('No se pudo guardar en el teléfono: $error');
+    });
+    return next;
+  }
+
+  void _queueActiveWrite() {
+    if (_activeWriteQueued) return;
+    _activeWriteQueued = true;
+    _enqueue(() async {
+      _activeWriteQueued = false;
+      final draft = _activeVisit;
+      if (draft == null) {
+        await _store.clearActiveVisit();
+      } else {
+        await _store.saveActiveVisit(draft.toJson());
+      }
+    }).catchError((Object error) {
+      debugPrint('No se pudo guardar la visita en curso: $error');
+    });
+  }
+
+  /// Cada cambio de la visita en ejecución se guarda en el teléfono.
+  void _watchActive(VisitDraft draft) {
+    draft.onDataChanged = () {
+      if (identical(_activeVisit, draft)) _queueActiveWrite();
+    };
   }
 
   final List<Pharmacy> _pharmacies;
@@ -57,7 +118,9 @@ class AppRepository extends ChangeNotifier {
   /// Inicia la visita en ejecución. Mientras exista, la persona puede salir y volver.
   void beginVisit(VisitDraft draft) {
     _activeVisit = draft;
+    _watchActive(draft);
     notifyListeners();
+    _queueActiveWrite();
   }
 
   /// Descarta la visita en ejecución sin guardarla.
@@ -65,6 +128,7 @@ class AppRepository extends ChangeNotifier {
     final draft = _activeVisit;
     _activeVisit = null;
     notifyListeners();
+    _queueActiveWrite();
     draft?.close();
   }
 
@@ -182,7 +246,7 @@ class AppRepository extends ChangeNotifier {
     final finished = _activeVisit?.pharmacy.id == visit.pharmacyId ? _activeVisit : null;
     if (finished != null) _activeVisit = null;
     notifyListeners();
-    await _store.saveVisit(visit);
+    await _enqueue(() => _store.saveVisit(visit));
     finished?.close();
   }
 
