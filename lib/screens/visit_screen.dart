@@ -163,7 +163,7 @@ class _VisitScreenState extends State<VisitScreen> {
   }
 
   Future<void> _addTransfer(VisitDraft draft) async {
-    final transfer = await Navigator.of(context).push<Transfer>(
+    final transfers = await Navigator.of(context).push<List<Transfer>>(
       MaterialPageRoute(
         builder: (_) => TransferScreen(
           catalog: widget.repository.catalog,
@@ -171,7 +171,7 @@ class _VisitScreenState extends State<VisitScreen> {
         ),
       ),
     );
-    if (transfer != null && mounted) draft.addTransfer(transfer);
+    if (transfers != null && mounted) draft.addTransfers(transfers);
   }
 
   Future<void> _finish() async {

@@ -20,13 +20,40 @@ class PlanScreen extends StatefulWidget {
 class _PlanScreenState extends State<PlanScreen> {
   late DateTime _day = startOfDay(DateTime.now());
 
+  static DateTime _today() => startOfDay(DateTime.now());
+
+  /// Pasa al día anterior (-1) o siguiente (+1) sin abrir el calendario.
+  void _moveDay(int days) {
+    setState(() => _day = DateTime(_day.year, _day.month, _day.day + days));
+  }
+
+  /// Calendario para elegir la fecha, con un botón para ir a hoy.
   Future<void> _pickDate() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await showDialog<DateTime>(
       context: context,
-      initialDate: _day,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 2),
+      builder: (dialogContext) => AlertDialog(
+        contentPadding: const EdgeInsets.only(top: 8),
+        content: SizedBox(
+          width: 320,
+          child: CalendarDatePicker(
+            initialDate: _day,
+            firstDate: DateTime(now.year - 1),
+            lastDate: DateTime(now.year + 2),
+            onDateChanged: (date) => Navigator.of(dialogContext).pop(date),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(_today()),
+            child: const Text('Hoy'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
+        ],
+      ),
     );
     if (picked != null) setState(() => _day = startOfDay(picked));
   }
@@ -107,21 +134,50 @@ class _PlanScreenState extends State<PlanScreen> {
               Card(
                 margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                   child: Row(
                     children: [
-                      const Icon(Icons.calendar_month),
-                      const SizedBox(width: 12),
+                      IconButton(
+                        tooltip: 'Día anterior',
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: () => _moveDay(-1),
+                      ),
                       Expanded(
-                        child: Text(
-                          formatDate(_day),
-                          style: Theme.of(context).textTheme.titleMedium,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: _pickDate,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Column(
+                              children: [
+                                Text(
+                                  formatDate(_day),
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                                if (_day == _today())
+                                  Text(
+                                    'Hoy',
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      TextButton.icon(
-                        onPressed: _pickDate,
+                      if (_day != _today())
+                        TextButton(
+                          onPressed: () => setState(() => _day = _today()),
+                          child: const Text('Hoy'),
+                        ),
+                      IconButton(
+                        tooltip: 'Cambiar fecha',
                         icon: const Icon(Icons.edit_calendar),
-                        label: const Text('Cambiar fecha'),
+                        onPressed: _pickDate,
+                      ),
+                      IconButton(
+                        tooltip: 'Día siguiente',
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: () => _moveDay(1),
                       ),
                     ],
                   ),

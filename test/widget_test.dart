@@ -201,26 +201,70 @@ void main() {
     expect(find.text('Finalizar visita'), findsOneWidget);
   });
 
-  testWidgets('la transferencia exige producto, distribuidor y cantidad',
+  testWidgets('la transferencia exige distribuidor, un producto marcado y sus unidades',
       (tester) async {
+    List<Transfer>? result;
     await tester.pumpWidget(MaterialApp(
-      home: TransferScreen(
-        catalog: productCatalog,
-        distributors: distributors,
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            result = await Navigator.of(context).push<List<Transfer>>(
+              MaterialPageRoute(
+                builder: (_) => TransferScreen(
+                  catalog: productCatalog,
+                  distributors: distributors,
+                ),
+              ),
+            );
+          },
+          child: const Text('abrir'),
+        ),
       ),
     ));
-
-    await tester.dragUntilVisible(
-      find.text('Guardar transferencia'),
-      find.byType(ListView),
-      const Offset(0, -200),
-    );
-    await tester.tap(find.text('Guardar transferencia'));
+    await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Selecciona el producto'), findsOneWidget);
+    // Sin distribuidor no guarda.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar pedido'));
+    await tester.pumpAndSettle();
     expect(find.text('Selecciona el distribuidor'), findsOneWidget);
-    expect(find.text('Escribe una cantidad mayor a 0'), findsOneWidget);
+
+    // Con distribuidor pero sin productos marcados.
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(distributors.first).last);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar pedido'));
+    await tester.pumpAndSettle();
+    expect(find.text('Marca al menos un producto'), findsOneWidget);
+
+    // Marca dos productos y escribe unidades en ambos.
+    await tester.tap(find.text(productCatalog.first));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(productCatalog[1]));
+    await tester.pumpAndSettle();
+    expect(find.text('2 productos · 0 unidades'), findsOneWidget);
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(1), '3');
+    await tester.enterText(fields.at(2), '5');
+    await tester.pumpAndSettle();
+    expect(find.text('2 productos · 8 unidades'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar pedido'));
+    await tester.pumpAndSettle();
+
+    expect(result, hasLength(2));
+    expect(result!.first.product, productCatalog.first);
+    expect(result!.first.quantity, 3);
+    expect(result!.first.distributor, distributors.first);
+    expect(result![1].quantity, 5);
   });
 
   test('la distancia entre dos puntos es correcta', () {

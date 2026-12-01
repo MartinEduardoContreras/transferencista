@@ -90,8 +90,8 @@ class VisitDraft extends ChangeNotifier {
     _changed();
   }
 
-  void addTransfer(Transfer transfer) {
-    transfers.add(transfer);
+  void addTransfers(Iterable<Transfer> newTransfers) {
+    transfers.addAll(newTransfers);
     _changed();
   }
 
