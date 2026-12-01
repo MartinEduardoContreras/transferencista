@@ -74,7 +74,18 @@ class HomeScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 8),
-                      LinearProgressIndicator(value: coverage),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: LinearProgressIndicator(value: coverage),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            '${(coverage * 100).round()}%',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         '$visited de ${planned.length} farmacias visitadas '

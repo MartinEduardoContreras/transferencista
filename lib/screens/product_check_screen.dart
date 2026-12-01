@@ -39,6 +39,17 @@ class _ProductCheckScreenState extends State<ProductCheckScreen> {
     super.dispose();
   }
 
+  /// Unidades escritas, o null si el campo no es un número.
+  int? get _unitsValue => int.tryParse(_units.text.trim());
+
+  /// "Hay agotados" solo se puede marcar con 0 unidades. Al marcarlo, las unidades pasan a 0.
+  void _setOutOfStock(bool value) {
+    setState(() {
+      _outOfStock = value;
+      if (value) _units.text = '0';
+    });
+  }
+
   Future<void> _takePhoto() async {
     final path = await takeVisitPhoto('producto');
     if (path == null || !mounted) return;
@@ -117,6 +128,14 @@ class _ProductCheckScreenState extends State<ProductCheckScreen> {
                 helperText: '0 si no hay; 1 en adelante si hay',
                 border: OutlineInputBorder(),
               ),
+              onChanged: (value) {
+                // Con unidades no puede estar agotado.
+                if ((int.tryParse(value.trim()) ?? 0) > 0 && _outOfStock) {
+                  setState(() => _outOfStock = false);
+                } else {
+                  setState(() {});
+                }
+              },
               validator: (v) {
                 final units = int.tryParse((v ?? '').trim());
                 if (units == null || units < 0) {
@@ -141,8 +160,10 @@ class _ProductCheckScreenState extends State<ProductCheckScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Hay agotados'),
+              subtitle: const Text('Solo con 0 unidades. Al marcarlo, las unidades pasan a 0.'),
               value: _outOfStock,
-              onChanged: (v) => setState(() => _outOfStock = v),
+              // Deshabilitado mientras haya unidades; siempre se puede desmarcar.
+              onChanged: _outOfStock || _unitsValue == 0 ? _setOutOfStock : null,
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
