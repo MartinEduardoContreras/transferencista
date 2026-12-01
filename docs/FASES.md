@@ -46,7 +46,7 @@ Cubre los pasos 2, 3, 4 y 7 del proceso:
 
 Limitaciones actuales: los datos viven en memoria (se pierden al cerrar la app) y las farmacias son ficticias.
 
-## Fase 2 — Evidencia en campo (pendiente)
+## Fase 2 — Evidencia en campo (hecho)
 
 - Check-in y check-out con GPS (paso 7: hora de llegada/salida y GPS).
 - Fotos antes y después de la gestión (paso 6).
