@@ -431,6 +431,52 @@ void main() {
     expect(find.textContaining('(±12 m)'), findsOneWidget);
   });
 
+  testWidgets('la visita en curso se conserva al salir y volver, y permite quitar productos',
+      (tester) async {
+    final repo = _repoWithPharmacies();
+    const service = FakeLocationService(LocationResult.success(_point));
+    await tester.pumpWidget(MaterialApp(
+      home: VisitScreen(
+        repository: repo,
+        pharmacy: repo.route.first,
+        locationService: service,
+      ),
+    ));
+    await tester.tap(find.text('Registrar llegada'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No acepto'));
+    await tester.pumpAndSettle();
+
+    // Agrega un producto y sale de la visita.
+    repo.activeVisit!.putRecord(
+      ProductRecord(product: 'LYPTUS JBE ADULTOS', displayed: true, units: 3),
+    );
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+
+    // La visita sigue en ejecución: al volver aparecen sus datos, sin nuevo check-in.
+    expect(repo.activeVisitFor(repo.route.first), isNotNull);
+    await tester.pumpWidget(MaterialApp(
+      home: VisitScreen(
+        repository: repo,
+        pharmacy: repo.route.first,
+        locationService: service,
+      ),
+    ));
+    expect(find.text('Registrar llegada'), findsNothing);
+    await tester.dragUntilVisible(
+      find.text('LYPTUS JBE ADULTOS'),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
+    expect(find.text('LYPTUS JBE ADULTOS'), findsOneWidget);
+
+    // Quita el producto mientras la visita sigue en ejecución.
+    await tester.tap(find.byTooltip('Quitar producto'));
+    await tester.pumpAndSettle();
+    expect(find.text('LYPTUS JBE ADULTOS'), findsNothing);
+    expect(find.text('Aún no hay productos registrados.'), findsOneWidget);
+  });
+
   testWidgets('sin GPS muestra el motivo del fallo', (tester) async {
     final repo = _repoWithPharmacies();
     await tester.pumpWidget(MaterialApp(

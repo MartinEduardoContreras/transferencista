@@ -133,6 +133,10 @@ class VisitDetailScreen extends StatelessWidget {
                 visit.competitors.isEmpty ? '—' : visit.competitors,
               ),
               InfoRow('Observaciones', visit.notes.isEmpty ? '—' : visit.notes),
+              InfoRow(
+                'Capacitación',
+                visit.trainingNotes.isEmpty ? '—' : visit.trainingNotes,
+              ),
             ],
           ),
           const SizedBox(height: 12),

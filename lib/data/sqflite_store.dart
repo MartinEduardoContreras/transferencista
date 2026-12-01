@@ -11,7 +11,7 @@ import '../models/visit_photo.dart';
 import 'local_store.dart';
 
 const _dbName = 'transferencista.db';
-const _dbVersion = 5;
+const _dbVersion = 6;
 
 /// Transferencias (pedidos) de una visita. Se creó en la versión 4.
 const _visitTransfersTable = '''
@@ -84,7 +84,8 @@ const _schema = <String>[
     check_out_acc REAL,
     tracking_consent INTEGER NOT NULL DEFAULT 0,
     signer_name TEXT NOT NULL DEFAULT '',
-    signature_path TEXT
+    signature_path TEXT,
+    training_notes TEXT NOT NULL DEFAULT ''
   )''',
   _visitProductsTable,
   _visitTransfersTable,
@@ -139,6 +140,9 @@ class SqfliteStore implements LocalStore {
         if (oldVersion < 5) {
           await db.execute("ALTER TABLE visits ADD COLUMN signer_name TEXT NOT NULL DEFAULT ''");
           await db.execute('ALTER TABLE visits ADD COLUMN signature_path TEXT');
+        }
+        if (oldVersion < 6) {
+          await db.execute("ALTER TABLE visits ADD COLUMN training_notes TEXT NOT NULL DEFAULT ''");
         }
       },
     );
@@ -280,6 +284,7 @@ class SqfliteStore implements LocalStore {
           'tracking_consent': visit.trackingConsent ? 1 : 0,
           'signer_name': visit.signerName,
           'signature_path': visit.signaturePath,
+        'training_notes': visit.trainingNotes,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
@@ -395,6 +400,7 @@ class SqfliteStore implements LocalStore {
       track: track,
       signerName: (row['signer_name'] as String?) ?? '',
       signaturePath: row['signature_path'] as String?,
+      trainingNotes: (row['training_notes'] as String?) ?? '',
     );
   }
 }

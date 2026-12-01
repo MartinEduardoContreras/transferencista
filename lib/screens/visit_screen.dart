@@ -1,19 +1,16 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../data/app_repository.dart';
 import '../data/distributors.dart';
-import '../models/geo_point.dart';
+import '../data/visit_draft.dart';
 import '../models/pharmacy.dart';
 import '../models/product_record.dart';
-import '../models/track_point.dart';
 import '../models/transfer.dart';
 import '../models/visit.dart';
 import '../models/visit_photo.dart';
 import '../services/location_service.dart';
-import '../services/movement_tracker.dart';
 import '../services/photo_storage.dart';
 import '../services/signature_storage.dart';
 import '../widgets/signature_pad.dart';
@@ -29,7 +26,9 @@ const trackingRadiusMeters = 500.0;
 /// Registro de la visita. Primero solo se ofrece el check-in GPS. Después aparecen
 /// las fotos, los productos encontrados, las transferencias (pedidos), la
 /// competencia y las observaciones. Al iniciar, la persona acepta el registro de
-/// trayecto (con aviso visible). El check-out GPS se pide al finalizar.
+/// trayecto (con aviso visible). La visita queda en ejecución hasta que se firma y
+/// se finaliza: mientras tanto puede salir y volver, y los datos se conservan. El
+/// check-out GPS se pide al finalizar.
 class VisitScreen extends StatefulWidget {
   const VisitScreen({
     super.key,
@@ -47,40 +46,29 @@ class VisitScreen extends StatefulWidget {
 }
 
 class _VisitScreenState extends State<VisitScreen> {
-  DateTime? _arrival;
-  GeoPoint? _checkIn;
+  /// Visita en ejecución de esta farmacia, o null si todavía no hay check-in.
+  VisitDraft? _draft;
   bool _busy = false;
-
-  bool _trackingConsent = false;
-  MovementTracker? _tracker;
-  StreamSubscription<GeoPoint>? _trackingSub;
-  bool _outsideRadius = false;
-
-  final List<VisitPhoto> _photos = [];
-
-  /// Productos encontrados, indexados por nombre. El orden es el de registro.
-  final Map<String, ProductRecord> _records = {};
-  final List<Transfer> _transfers = [];
-  final _competitors = TextEditingController();
-  final _notes = TextEditingController();
-  late final TextEditingController _signerName;
-  final _signature = SignatureController();
 
   @override
   void initState() {
     super.initState();
-    // El responsable viene de la farmacia, pero la persona puede cambiarlo.
-    _signerName = TextEditingController(text: widget.pharmacy.manager);
+    _draft = widget.repository.activeVisitFor(widget.pharmacy);
+    _draft?.onLeftRadius = _warnLeftRadius;
   }
 
   @override
   void dispose() {
-    _trackingSub?.cancel();
-    _competitors.dispose();
-    _notes.dispose();
-    _signerName.dispose();
-    _signature.dispose();
+    // La visita sigue en ejecución en el repositorio: solo se deja de mostrar el aviso.
+    if (_draft?.onLeftRadius == _warnLeftRadius) _draft?.onLeftRadius = null;
+    // Una visita ya finalizada o descartada libera aquí sus controles, al salir de la pantalla.
+    if (_draft?.isClosed ?? false) _draft!.releaseControls();
     super.dispose();
+  }
+
+  void _warnLeftRadius() {
+    if (!mounted) return;
+    _showMessage('Te alejaste más de 500 m de la farmacia.');
   }
 
   void _showMessage(String text) {
@@ -101,15 +89,20 @@ class _VisitScreenState extends State<VisitScreen> {
       _showMessage(locationFailureMessage(result.failure!));
       return;
     }
-    setState(() {
-      _arrival = DateTime.now();
-      _checkIn = result.point;
-    });
-    await _askTrackingConsent();
+    final draft = VisitDraft(
+      pharmacy: widget.pharmacy,
+      arrival: DateTime.now(),
+      checkIn: result.point!,
+      locationService: widget.locationService,
+    );
+    widget.repository.beginVisit(draft);
+    draft.onLeftRadius = _warnLeftRadius;
+    setState(() => _draft = draft);
+    await _askTrackingConsent(draft);
   }
 
-  /// Muestra el aviso del registro de trayecto. Solo se inicia si la persona acepta.
-  Future<void> _askTrackingConsent() async {
+  /// Muestra el aviso del registro de trayecto. Solo se registra si la persona acepta.
+  Future<void> _askTrackingConsent(VisitDraft draft) async {
     final accepted = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -134,70 +127,42 @@ class _VisitScreenState extends State<VisitScreen> {
         ],
       ),
     );
-    if (!mounted) return;
-    setState(() => _trackingConsent = accepted ?? false);
-    if (_trackingConsent) _startTracking();
+    draft.acceptTracking(accepted ?? false);
   }
 
-  void _startTracking() {
-    final site = _checkIn;
-    if (site == null) return;
-    _tracker = MovementTracker(site: site);
-    _trackingSub = widget.locationService.watchPositions().listen((position) {
-      final event = _tracker!.onPosition(position, DateTime.now());
-      if (!mounted) return;
-      if (event == TrackEvent.leftRadius) {
-        _showMessage('Te alejaste más de 500 m de la farmacia.');
-      }
-      setState(() => _outsideRadius = _tracker!.isOutside);
-    });
-  }
-
-  Future<void> _takePhoto(VisitPhotoKind kind) async {
+  Future<void> _takePhoto(VisitDraft draft, VisitPhotoKind kind) async {
     final savedPath = await takeVisitPhoto(kind.name);
     if (savedPath == null || !mounted) return;
-
-    setState(() {
-      _photos.removeWhere((photo) => photo.kind == kind);
-      _photos.add(VisitPhoto(
-        kind: kind,
-        path: savedPath,
-        takenAt: DateTime.now(),
-      ));
-    });
+    draft.setPhoto(kind, savedPath);
   }
 
   /// Agrega un producto encontrado que todavía no está en la visita.
-  Future<void> _addProduct() async {
+  Future<void> _addProduct(VisitDraft draft) async {
     final record = await Navigator.of(context).push<ProductRecord>(
       MaterialPageRoute(
         builder: (_) => ProductPickerScreen(
           catalog: widget.repository.catalog,
-          registered: _records.keys.toSet(),
+          registered: draft.records.keys.toSet(),
         ),
       ),
     );
-    if (record != null && mounted) {
-      setState(() => _records[record.product] = record);
-    }
+    if (record != null && mounted) draft.putRecord(record);
   }
 
   /// Completa o corrige el registro de un producto ya agregado.
-  Future<void> _openProduct(String product) async {
+  Future<void> _openProduct(VisitDraft draft, String product) async {
     final result = await Navigator.of(context).push<ProductRecord>(
       MaterialPageRoute(
         builder: (_) => ProductCheckScreen(
           product: product,
-          initial: _records[product],
+          initial: draft.records[product],
         ),
       ),
     );
-    if (result != null && mounted) {
-      setState(() => _records[product] = result);
-    }
+    if (result != null && mounted) draft.putRecord(result);
   }
 
-  Future<void> _addTransfer() async {
+  Future<void> _addTransfer(VisitDraft draft) async {
     final transfer = await Navigator.of(context).push<Transfer>(
       MaterialPageRoute(
         builder: (_) => TransferScreen(
@@ -206,18 +171,18 @@ class _VisitScreenState extends State<VisitScreen> {
         ),
       ),
     );
-    if (transfer != null && mounted) {
-      setState(() => _transfers.add(transfer));
-    }
+    if (transfer != null && mounted) draft.addTransfer(transfer);
   }
 
   Future<void> _finish() async {
+    final draft = _draft;
+    if (draft == null) return;
     // La firma del responsable es obligatoria: sin ella no se guarda la visita.
-    if (_signerName.text.trim().isEmpty) {
+    if (draft.signerName.text.trim().isEmpty) {
       _showMessage('Escribe el nombre del responsable de la droguería');
       return;
     }
-    if (_signature.isEmpty) {
+    if (draft.signature.isEmpty) {
       _showMessage('Falta la firma del responsable');
       return;
     }
@@ -229,31 +194,30 @@ class _VisitScreenState extends State<VisitScreen> {
       return;
     }
 
-    _trackingSub?.cancel();
-    _trackingSub = null;
-
-    final signatureBytes = await _signature.toPng();
+    final signatureBytes = await draft.signature.toPng();
     final signaturePath =
         signatureBytes == null ? null : await saveSignaturePng(signatureBytes);
     if (!mounted) return;
 
     final visit = Visit(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
-      pharmacyId: widget.pharmacy.id,
-      arrival: _arrival!,
+      pharmacyId: draft.pharmacy.id,
+      arrival: draft.arrival,
       departure: DateTime.now(),
-      products: _records.values.toList(),
-      transfers: List.of(_transfers),
-      competitors: _competitors.text.trim(),
-      notes: _notes.text.trim(),
-      checkIn: _checkIn,
+      products: draft.records.values.toList(),
+      transfers: List.of(draft.transfers),
+      competitors: draft.competitors.text.trim(),
+      notes: draft.notes.text.trim(),
+      checkIn: draft.checkIn,
       checkOut: result.point,
-      photos: List.of(_photos),
-      trackingConsent: _trackingConsent,
-      track: _tracker?.points ?? const <TrackPoint>[],
-      signerName: _signerName.text.trim(),
+      photos: List.of(draft.photos),
+      trackingConsent: draft.trackingConsent,
+      track: draft.track,
+      signerName: draft.signerName.text.trim(),
       signaturePath: signaturePath,
+      trainingNotes: draft.training.text.trim(),
     );
+    // Guardar cierra la visita en ejecución y detiene el trayecto.
     await widget.repository.saveVisit(visit);
     if (!mounted) return;
     _showMessage('Visita registrada');
@@ -261,15 +225,35 @@ class _VisitScreenState extends State<VisitScreen> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
-  VisitPhoto? _photoOf(VisitPhotoKind kind) {
-    for (final photo in _photos) {
-      if (photo.kind == kind) return photo;
-    }
-    return null;
+  /// Descarta la visita en ejecución después de confirmarlo.
+  Future<void> _discard() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Descartar visita'),
+        content: const Text(
+          'Se perderán la llegada, los productos, las fotos, las transferencias '
+          'y los datos capturados. Esta acción no se puede deshacer.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Descartar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    widget.repository.discardActiveVisit();
+    Navigator.of(context).pop();
   }
 
-  Widget _photoSlot(VisitPhotoKind kind) {
-    final photo = _photoOf(kind);
+  Widget _photoSlot(VisitDraft draft, VisitPhotoKind kind) {
+    final photo = _photoOf(draft, kind);
     return Expanded(
       child: Column(
         children: [
@@ -289,7 +273,7 @@ class _VisitScreenState extends State<VisitScreen> {
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: _busy ? null : () => _takePhoto(kind),
+            onPressed: _busy ? null : () => _takePhoto(draft, kind),
             icon: const Icon(Icons.photo_camera),
             label: Text(photo == null ? 'Tomar foto' : 'Repetir foto'),
           ),
@@ -298,180 +282,228 @@ class _VisitScreenState extends State<VisitScreen> {
     );
   }
 
+  static VisitPhoto? _photoOf(VisitDraft draft, VisitPhotoKind kind) {
+    for (final photo in draft.photos) {
+      if (photo.kind == kind) return photo;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final checkedIn = _checkIn != null;
-    final records = _records.values.toList();
-
+    final draft = _draft;
     return Scaffold(
-      appBar: BrandAppBar(title: 'Visita · ${widget.pharmacy.name}'),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Check-in', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  if (checkedIn) ...[
-                    Text('Llegada: ${formatTime(_arrival!)}'),
-                    Text('Ubicación: ${_checkIn!.label}'),
-                    if (_trackingConsent)
-                      Text(
-                        _outsideRadius
-                            ? 'Trayecto: fuera del radio de 500 m'
-                            : 'Trayecto: dentro del radio de 500 m',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                  ] else
-                    const Text('Registra tu llegada con el GPS del teléfono.'),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: _busy || checkedIn ? null : _doCheckIn,
-                    icon: const Icon(Icons.my_location),
-                    label: Text(
-                      checkedIn ? 'Llegada registrada' : 'Registrar llegada',
+      appBar: BrandAppBar(
+        title: 'Visita · ${widget.pharmacy.name}',
+        actions: [
+          if (draft != null)
+            IconButton(
+              tooltip: 'Descartar visita',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _busy ? null : _discard,
+            ),
+        ],
+      ),
+      body: draft == null
+          ? _buildBody(context, null)
+          : ListenableBuilder(
+              listenable: draft,
+              builder: (context, _) => _buildBody(context, draft),
+            ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, VisitDraft? draft) {
+    final theme = Theme.of(context);
+    final checkedIn = draft != null;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Check-in', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                if (draft != null) ...[
+                  Text('Llegada: ${formatTime(draft.arrival)}'),
+                  Text('Ubicación: ${draft.checkIn.label}'),
+                  if (draft.trackingConsent)
+                    Text(
+                      draft.outsideRadius
+                          ? 'Trayecto: fuera del radio de 500 m'
+                          : 'Trayecto: dentro del radio de 500 m',
+                      style: theme.textTheme.bodySmall,
                     ),
+                ] else
+                  const Text('Registra tu llegada con el GPS del teléfono.'),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _busy || checkedIn ? null : _doCheckIn,
+                  icon: const Icon(Icons.my_location),
+                  label: Text(
+                    checkedIn ? 'Llegada registrada' : 'Registrar llegada',
                   ),
-                ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (draft != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Visita en curso: no está firmada ni finalizada. Puedes salir y '
+            'volver; tus datos se conservan hasta que la finalices o la descartes.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+        if (draft != null) ...[
+          const SizedBox(height: 16),
+          Text('Fotos de exhibición', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _photoSlot(draft, VisitPhotoKind.before),
+              const SizedBox(width: 12),
+              _photoSlot(draft, VisitPhotoKind.after),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text('Productos en esta visita', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'Agrega los productos que encuentres con su cantidad. '
+            'Toca uno para completar o corregir sus datos.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          if (draft.records.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Aún no hay productos registrados.'),
+            ),
+          for (final record in draft.records.values.toList())
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.check_circle, color: Colors.green),
+                title: Text(record.product),
+                subtitle: Text(
+                  '${record.units} unidades registradas'
+                  '${record.photoPath != null ? ' · con foto' : ''}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Quitar producto',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _busy ? null : () => draft.removeRecord(record.product),
+                ),
+                onTap: _busy ? null : () => _openProduct(draft, record.product),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _addProduct(draft),
+            icon: const Icon(Icons.add),
+            label: const Text('Agregar producto'),
+          ),
+          const SizedBox(height: 16),
+          Text('Transferencias', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'Pedidos de la farmacia: producto, distribuidor y cantidad. '
+            'Puedes registrar varios.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          if (draft.transfers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Aún no hay transferencias.'),
+            ),
+          for (var i = 0; i < draft.transfers.length; i++)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.local_shipping_outlined),
+                title: Text(draft.transfers[i].product),
+                subtitle: Text(
+                  '${draft.transfers[i].distributor} · '
+                  '${draft.transfers[i].quantity} unidades',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Quitar transferencia',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => draft.removeTransfer(i),
+                ),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _addTransfer(draft),
+            icon: const Icon(Icons.add),
+            label: const Text('Agregar transferencia'),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: draft.competitors,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Competencia (marcas, promociones, precios)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: draft.notes,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Observaciones',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: draft.training,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Capacitación realizada (detalles)',
+              helperText: 'Temas, asistentes y resultado de la capacitación',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Firma del responsable de la droguería',
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: draft.signerName,
+            decoration: const InputDecoration(
+              labelText: 'Nombre del responsable *',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SignaturePad(controller: draft.signature),
+          ListenableBuilder(
+            listenable: draft.signature,
+            builder: (context, _) => Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: draft.signature.isEmpty ? null : draft.signature.clear,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Borrar firma'),
               ),
             ),
           ),
-          if (checkedIn) ...[
-            const SizedBox(height: 16),
-            Text('Fotos de exhibición', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                _photoSlot(VisitPhotoKind.before),
-                const SizedBox(width: 12),
-                _photoSlot(VisitPhotoKind.after),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text('Productos en esta visita', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              'Agrega los productos que encuentres con su cantidad. '
-              'Toca uno para completar o corregir sus datos.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 8),
-            if (records.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('Aún no hay productos registrados.'),
-              ),
-            for (final record in records)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.check_circle, color: Colors.green),
-                  title: Text(record.product),
-                  subtitle: Text(
-                    '${record.units} unidades registradas'
-                    '${record.photoPath != null ? ' · con foto' : ''}',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _openProduct(record.product),
-                ),
-              ),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _addProduct,
-              icon: const Icon(Icons.add),
-              label: const Text('Agregar producto'),
-            ),
-            const SizedBox(height: 16),
-            Text('Transferencias', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              'Pedidos de la farmacia: producto, distribuidor y cantidad. '
-              'Puedes registrar varios.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 8),
-            if (_transfers.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('Aún no hay transferencias.'),
-              ),
-            for (var i = 0; i < _transfers.length; i++)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.local_shipping_outlined),
-                  title: Text(_transfers[i].product),
-                  subtitle: Text(
-                    '${_transfers[i].distributor} · '
-                    '${_transfers[i].quantity} unidades',
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'Quitar transferencia',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => setState(() => _transfers.removeAt(i)),
-                  ),
-                ),
-              ),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _addTransfer,
-              icon: const Icon(Icons.add),
-              label: const Text('Agregar transferencia'),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _competitors,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Competencia (marcas, promociones, precios)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _notes,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Observaciones',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Firma del responsable de la droguería',
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _signerName,
-              decoration: const InputDecoration(
-                labelText: 'Nombre del responsable *',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SignaturePad(controller: _signature),
-            ListenableBuilder(
-              listenable: _signature,
-              builder: (context, _) => Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: _signature.isEmpty ? null : _signature.clear,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Borrar firma'),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: _busy ? null : _finish,
-              icon: const Icon(Icons.check),
-              label: Text(_busy ? 'Obteniendo ubicación…' : 'Finalizar visita'),
-            ),
-          ],
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _busy ? null : _finish,
+            icon: const Icon(Icons.check),
+            label: Text(_busy ? 'Obteniendo ubicación…' : 'Finalizar visita'),
+          ),
         ],
-      ),
+      ],
     );
   }
 }

@@ -56,16 +56,20 @@ class _PlanScreenState extends State<PlanScreen> {
     }
   }
 
-  /// Visita ya realizada en el día del plan: no se puede quitar ni mover.
+  /// Visita ya realizada o en ejecución en el día del plan: no se puede quitar ni mover.
   bool _isLocked(String pharmacyId) {
     final pharmacy = widget.repository.pharmacyById(pharmacyId);
-    return pharmacy != null && widget.repository.wasVisitedOn(pharmacy, _day);
+    return pharmacy != null &&
+        (widget.repository.wasVisitedOn(pharmacy, _day) ||
+            widget.repository.isVisitInProgressOn(pharmacy, _day));
   }
 
   void _showLocked() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('La visita ya se realizó: no se puede cambiar en el plan'),
+        content: Text(
+          'La visita ya se realizó o está en curso: no se puede cambiar en el plan',
+        ),
       ),
     );
   }
@@ -93,6 +97,8 @@ class _PlanScreenState extends State<PlanScreen> {
         final ids = repo.planIds(_day);
         final planned = repo.planFor(_day);
         final hasAvailable = repo.pharmacies.any((p) => !ids.contains(p.id));
+        // Un plan de un día pasado ya no se puede ampliar.
+        final isPastDay = _day.isBefore(startOfDay(DateTime.now()));
 
         return Scaffold(
           appBar: const BrandAppBar(title: 'Plan de visitas'),
@@ -155,12 +161,21 @@ class _PlanScreenState extends State<PlanScreen> {
                               title: Text(planned[i].name),
                               subtitle: Text(planned[i].zone),
                               trailing: _isLocked(planned[i].id)
-                                  ? const Row(
+                                  ? Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(Icons.check_circle, color: Colors.green),
-                                        SizedBox(width: 4),
-                                        Text('Visitada'),
+                                        Icon(
+                                          repo.wasVisitedOn(planned[i], _day)
+                                              ? Icons.check_circle
+                                              : Icons.play_circle_outline,
+                                          color: Colors.green,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          repo.wasVisitedOn(planned[i], _day)
+                                              ? 'Visitada'
+                                              : 'En curso',
+                                        ),
                                       ],
                                     )
                                   : Row(
@@ -189,9 +204,9 @@ class _PlanScreenState extends State<PlanScreen> {
                 child: SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: hasAvailable ? () => _addPharmacy(ids) : null,
+                    onPressed: hasAvailable && !isPastDay ? () => _addPharmacy(ids) : null,
                     icon: const Icon(Icons.add),
-                    label: const Text('Agregar farmacia'),
+                    label: Text(isPastDay ? 'Plan pasado: no se pueden agregar visitas' : 'Agregar farmacia'),
                   ),
                 ),
               ),

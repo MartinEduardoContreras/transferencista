@@ -22,6 +22,7 @@ class Visit {
     this.track = const [],
     this.signerName = '',
     this.signaturePath,
+    this.trainingNotes = '',
   });
 
   final String id;
@@ -57,6 +58,9 @@ class Visit {
 
   /// Ruta del PNG con la firma del responsable.
   final String? signaturePath;
+
+  /// Detalles de la capacitación realizada en la farmacia (texto libre).
+  final String trainingNotes;
 
   Duration get duration => departure.difference(arrival);
 }

@@ -5,6 +5,7 @@ import '../models/pharmacy.dart';
 import '../services/location_service.dart';
 import '../utils/format.dart';
 import 'pharmacy_detail_screen.dart';
+import 'visit_screen.dart';
 import '../widgets/brand_app_bar.dart';
 
 /// Planeación del día: las farmacias del plan de hoy, en orden de visita, y la cobertura.
@@ -24,6 +25,18 @@ class HomeScreen extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PharmacyDetailScreen(
+          repository: repository,
+          pharmacy: pharmacy,
+          locationService: locationService,
+        ),
+      ),
+    );
+  }
+
+  void _openVisit(BuildContext context, Pharmacy pharmacy) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VisitScreen(
           repository: repository,
           pharmacy: pharmacy,
           locationService: locationService,
@@ -84,10 +97,11 @@ class HomeScreen extends StatelessWidget {
                 Card(
                   child: ListTile(
                     leading: CircleAvatar(child: Text('${i + 1}')),
-                    title: Row(
+                    title: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: Text(planned[i].name)),
-                        const SizedBox(width: 8),
+                        Text(planned[i].name),
+                        const SizedBox(height: 4),
                         Chip(
                           label: Text('Prioridad ${planned[i].routePriority.label}'),
                           visualDensity: VisualDensity.compact,
@@ -98,12 +112,18 @@ class HomeScreen extends StatelessWidget {
                       ],
                     ),
                     subtitle: Text(
-                      '${planned[i].chain} · ${planned[i].lastPurchaseLabel}',
+                      '${planned[i].chain} · ${planned[i].lastPurchaseLabel}'
+                      '${repository.activeVisitFor(planned[i]) != null ? ' · Visita en curso' : ''}',
                     ),
-                    trailing: repository.wasVisitedToday(planned[i])
-                        ? const Icon(Icons.check_circle, color: Colors.green)
-                        : const Icon(Icons.chevron_right),
-                    onTap: () => _openPharmacy(context, planned[i]),
+                    trailing: repository.activeVisitFor(planned[i]) != null
+                        ? const Icon(Icons.play_circle_outline)
+                        : repository.wasVisitedToday(planned[i])
+                            ? const Icon(Icons.check_circle, color: Colors.green)
+                            : const Icon(Icons.chevron_right),
+                    // Si la visita está en curso, vuelve directo a ella.
+                    onTap: () => repository.activeVisitFor(planned[i]) != null
+                        ? _openVisit(context, planned[i])
+                        : _openPharmacy(context, planned[i]),
                   ),
                 ),
             ],

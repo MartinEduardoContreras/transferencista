@@ -5,6 +5,7 @@ import '../models/product_record.dart';
 import '../models/visit.dart';
 import 'local_store.dart';
 import 'product_catalog.dart';
+import 'visit_draft.dart';
 
 /// Inicio del día (00:00 local) para usarlo como clave de fecha.
 DateTime startOfDay(DateTime date) => DateTime(date.year, date.month, date.day);
@@ -43,6 +44,29 @@ class AppRepository extends ChangeNotifier {
 
   /// Plan de visitas por día: lista de ids de farmacia en orden de visita.
   final Map<DateTime, List<String>> _plans;
+
+  /// Visita en ejecución (con llegada registrada, sin finalizar). Solo puede haber una.
+  VisitDraft? _activeVisit;
+
+  VisitDraft? get activeVisit => _activeVisit;
+
+  /// La visita en ejecución si es de [pharmacy]; null en otro caso.
+  VisitDraft? activeVisitFor(Pharmacy pharmacy) =>
+      _activeVisit?.pharmacy.id == pharmacy.id ? _activeVisit : null;
+
+  /// Inicia la visita en ejecución. Mientras exista, la persona puede salir y volver.
+  void beginVisit(VisitDraft draft) {
+    _activeVisit = draft;
+    notifyListeners();
+  }
+
+  /// Descarta la visita en ejecución sin guardarla.
+  void discardActiveVisit() {
+    final draft = _activeVisit;
+    _activeVisit = null;
+    notifyListeners();
+    draft?.close();
+  }
 
   /// Productos del catálogo (productos.xlsx) que se registran en la visita y en
   /// las transferencias.
@@ -108,6 +132,12 @@ class AppRepository extends ChangeNotifier {
     );
   }
 
+  /// Si hay una visita en ejecución de la farmacia el día [day].
+  bool isVisitInProgressOn(Pharmacy pharmacy, DateTime day) {
+    final active = activeVisitFor(pharmacy);
+    return active != null && _isSameDay(active.arrival, day);
+  }
+
   Visit? lastVisit(Pharmacy pharmacy) {
     final visits = _visits.where((v) => v.pharmacyId == pharmacy.id).toList()
       ..sort((a, b) => b.arrival.compareTo(a.arrival));
@@ -145,10 +175,15 @@ class AppRepository extends ChangeNotifier {
     await _store.savePharmacy(pharmacy);
   }
 
+  /// Guarda una visita terminada. Si era la visita en ejecución de esa farmacia,
+  /// la cierra.
   Future<void> saveVisit(Visit visit) async {
     _visits.add(visit);
+    final finished = _activeVisit?.pharmacy.id == visit.pharmacyId ? _activeVisit : null;
+    if (finished != null) _activeVisit = null;
     notifyListeners();
     await _store.saveVisit(visit);
+    finished?.close();
   }
 
   static bool _isSameDay(DateTime a, DateTime b) =>

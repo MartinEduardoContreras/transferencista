@@ -43,6 +43,16 @@ class _PharmacyDetailScreenState extends State<PharmacyDetailScreen> {
   }
 
   void _startVisit(Pharmacy pharmacy) {
+    final active = widget.repository.activeVisit;
+    if (active != null && active.pharmacy.id != pharmacy.id) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          'Hay una visita en curso en ${active.pharmacy.name}. '
+          'Finalízala o descártala primero.',
+        ),
+      ));
+      return;
+    }
     // Al finalizar, VisitScreen vuelve a Hoy directamente.
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -167,7 +177,13 @@ class _PharmacyDetailScreenState extends State<PharmacyDetailScreen> {
               ],
               if (widget.showStartVisit) ...[
                 const SizedBox(height: 24),
-                if (visitedToday)
+                if (repo.activeVisitFor(p) != null)
+                  FilledButton.icon(
+                    onPressed: () => _startVisit(p),
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Continuar visita'),
+                  )
+                else if (visitedToday)
                   const Center(
                     child: Text('La visita de hoy a esta farmacia ya está registrada.'),
                   )
