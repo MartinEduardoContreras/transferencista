@@ -104,6 +104,10 @@ class _ProductCheckScreenState extends State<ProductCheckScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Exhibido'),
+              subtitle: Text(
+                'Está puesto en el lugar de exhibición acordado',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               value: _displayed,
               onChanged: (v) => setState(() => _displayed = v),
             ),
@@ -116,6 +120,10 @@ class _ProductCheckScreenState extends State<ProductCheckScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Producto visible'),
+              subtitle: Text(
+                'Se ve desde la posición normal del cliente, sin estar tapado',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               value: _productVisible,
               onChanged: (v) => setState(() => _productVisible = v),
             ),
@@ -160,7 +168,10 @@ class _ProductCheckScreenState extends State<ProductCheckScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Hay agotados'),
-              subtitle: const Text('Solo con 0 unidades. Al marcarlo, las unidades pasan a 0.'),
+              subtitle: Text(
+                'Solo con 0 unidades. Al marcarlo, las unidades pasan a 0.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               value: _outOfStock,
               // Deshabilitado mientras haya unidades; siempre se puede desmarcar.
               onChanged: _outOfStock || _unitsValue == 0 ? _setOutOfStock : null,

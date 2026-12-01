@@ -11,6 +11,10 @@ Switch _agotados(WidgetTester tester) => tester.widget<Switch>(
 
 void main() {
   testWidgets('hay agotados solo con 0 unidades y pone las unidades en 0', (tester) async {
+    // Pantalla alta para que el interruptor "Hay agotados" quede visible sin desplazar.
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
     await tester.pumpWidget(const MaterialApp(
       home: ProductCheckScreen(product: 'ABRALIX JARABE X 120 ML'),
     ));
@@ -30,5 +34,10 @@ void main() {
 
     // Con unidades, el interruptor queda deshabilitado.
     expect(_agotados(tester).onChanged, isNull);
+
+    // Al volver a 0 unidades, el interruptor se habilita solo.
+    await tester.enterText(find.widgetWithText(TextFormField, '5'), '0');
+    await tester.pump();
+    expect(_agotados(tester).onChanged, isNotNull);
   });
 }
