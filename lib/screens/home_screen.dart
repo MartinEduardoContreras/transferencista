@@ -123,7 +123,7 @@ class HomeScreen extends StatelessWidget {
                       ],
                     ),
                     subtitle: Text(
-                      '${planned[i].chain} · ${planned[i].lastPurchaseLabel}'
+                      '${planned[i].chain}'
                       '${repository.activeVisitFor(planned[i]) != null ? ' · Visita en curso' : ''}',
                     ),
                     trailing: repository.activeVisitFor(planned[i]) != null

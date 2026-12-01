@@ -274,7 +274,6 @@ class SqfliteStore implements LocalStore {
         'address': pharmacy.address,
         'manager': pharmacy.manager,
         'priority': pharmacy.priority,
-        'days_since_last_purchase': pharmacy.daysSinceLastPurchase,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -383,7 +382,6 @@ class SqfliteStore implements LocalStore {
       address: row['address'] as String,
       manager: row['manager'] as String,
       priority: row['priority'] as int,
-      daysSinceLastPurchase: row['days_since_last_purchase'] as int?,
     );
   }
 

@@ -11,7 +11,6 @@ class Pharmacy {
     required this.priority,
     this.address = '',
     this.manager = '',
-    this.daysSinceLastPurchase,
   });
 
   final String id;
@@ -31,13 +30,6 @@ class Pharmacy {
 
   /// Prioridad de ruta en la escala de 5 pasos que ve la persona.
   RoutePriority get routePriority => RoutePriority.fromRank(priority);
-
-  /// Null cuando la farmacia aún no tiene compras registradas.
-  final int? daysSinceLastPurchase;
-
-  String get lastPurchaseLabel => daysSinceLastPurchase == null
-      ? 'Sin compras registradas'
-      : 'Hace $daysSinceLastPurchase días';
 }
 
 /// Prioridad de la farmacia en la ruta, en escala de baja a alta (5 pasos).

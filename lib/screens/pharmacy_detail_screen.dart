@@ -122,7 +122,6 @@ class _PharmacyDetailScreenState extends State<PharmacyDetailScreen> {
                     p.manager.isEmpty ? 'Sin responsable' : p.manager,
                   ),
                   InfoRow('Prioridad en la ruta', p.routePriority.label),
-                  InfoRow('Última compra', p.lastPurchaseLabel),
                 ],
               ),
               const SizedBox(height: 12),

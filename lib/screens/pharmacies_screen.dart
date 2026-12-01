@@ -64,11 +64,7 @@ class PharmaciesScreen extends StatelessWidget {
                 Card(
                   child: ListTile(
                     title: Text(pharmacy.name),
-                    subtitle: Text(
-                      '${pharmacy.chain} · ${pharmacy.zone}\n'
-                      '${pharmacy.lastPurchaseLabel}',
-                    ),
-                    isThreeLine: true,
+                    subtitle: Text('${pharmacy.chain} · ${pharmacy.zone}'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _openPharmacy(context, pharmacy),
                   ),

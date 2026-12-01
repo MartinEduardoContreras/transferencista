@@ -74,7 +74,6 @@ class _NewPharmacyScreenState extends State<NewPharmacyScreen> {
       address: _address.text.trim(),
       manager: _manager.text.trim(),
       priority: _priority.rank,
-      daysSinceLastPurchase: previous?.daysSinceLastPurchase,
     );
     if (previous == null) {
       await widget.repository.addPharmacy(pharmacy);
