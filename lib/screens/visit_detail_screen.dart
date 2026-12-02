@@ -8,6 +8,7 @@ import '../models/visit.dart';
 import '../models/visit_photo.dart';
 import '../utils/format.dart';
 import '../widgets/info_section.dart';
+import '../widgets/section_header.dart';
 import '../widgets/brand_app_bar.dart';
 
 /// Datos completos de una visita registrada.
@@ -83,10 +84,7 @@ class VisitDetailScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Foto de exhibición',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                  const SectionHeader(title: 'Foto de exhibición'),
                   const SizedBox(height: 12),
                   Row(
                     children: [
