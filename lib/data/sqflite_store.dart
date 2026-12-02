@@ -178,14 +178,29 @@ class SqfliteStore implements LocalStore {
         }
         if (oldVersion < 9) {
           // Las visitas anteriores ya estaban finalizadas.
-          await db.execute('ALTER TABLE visits ADD COLUMN finalized INTEGER NOT NULL DEFAULT 1');
+          await _addColumnIfMissing(db, 'visits', 'finalized', 'INTEGER NOT NULL DEFAULT 1');
         }
         if (oldVersion < 10) {
-          await db.execute('ALTER TABLE visit_promotions ADD COLUMN bonus_quantity INTEGER');
+          await _addColumnIfMissing(db, 'visit_promotions', 'bonus_quantity', 'INTEGER');
         }
       },
     );
     return SqfliteStore._(db);
+  }
+
+  /// Agrega una columna solo si no existe. Evita fallar al abrir la base de datos
+  /// cuando una migración ya se aplicó parcialmente o la tabla se creó con la columna.
+  static Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = columns.any((c) => c['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
   }
 
   @override
