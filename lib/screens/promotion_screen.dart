@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/promotion.dart';
+import '../utils/limits.dart';
 import '../widgets/brand_app_bar.dart';
 
 /// Registra una promoción, bonificación u obsequio ofrecido en la visita.
@@ -35,17 +36,17 @@ class _PromotionScreenState extends State<PromotionScreen> {
   /// Número escrito, o null si el campo está vacío o no es un número mayor a 0.
   static int? _positiveOrNull(String text) {
     final value = int.tryParse(text.trim());
-    return value == null || value < 1 ? null : value;
+    return value == null || value < 1 || value > maxUnits ? null : value;
   }
 
   String? _requiredPositive(String? v) {
-    if (_positiveOrNull(v ?? '') == null) return 'Escribe un número mayor a 0';
+    if (_positiveOrNull(v ?? '') == null) return unitsRangeMessage;
     return null;
   }
 
   String? _optionalPositive(String? v) {
     if ((v ?? '').trim().isEmpty) return null;
-    return _positiveOrNull(v ?? '') == null ? 'Escribe un número mayor a 0' : null;
+    return _positiveOrNull(v ?? '') == null ? unitsRangeMessage : null;
   }
 
   void _save() {

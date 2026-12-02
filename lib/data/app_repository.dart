@@ -43,15 +43,21 @@ class AppRepository extends ChangeNotifier {
     );
     final saved = snapshot.activeVisit;
     if (saved != null) {
-      final pharmacy = repository.pharmacyById(saved['pharmacy_id'] as String);
-      if (pharmacy != null) {
-        final draft = VisitDraft.fromJson(
-          saved,
-          pharmacy: pharmacy,
-          locationService: locationService,
-        );
-        repository._activeVisit = draft;
-        repository._watchActive(draft);
+      try {
+        final pharmacy = repository.pharmacyById(saved['pharmacy_id'] as String);
+        if (pharmacy != null) {
+          final draft = VisitDraft.fromJson(
+            saved,
+            pharmacy: pharmacy,
+            locationService: locationService,
+          );
+          repository._activeVisit = draft;
+          repository._watchActive(draft);
+        }
+      } catch (error) {
+        // Datos dañados: la app debe abrir igual. La visita guardada se descarta.
+        debugPrint('Visita en curso no se pudo leer, se descarta: $error');
+        await store.clearActiveVisit();
       }
     }
     return repository;

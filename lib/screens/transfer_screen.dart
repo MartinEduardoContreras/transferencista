@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/transfer.dart';
+import '../utils/limits.dart';
 import '../widgets/brand_app_bar.dart';
 
 /// Pedido de varios productos en un solo proceso: se elige el distribuidor por donde
@@ -70,8 +71,8 @@ class _TransferScreenState extends State<TransferScreen> {
     // Respeta el orden del catálogo, no el de selección.
     for (final product in widget.catalog.where(_selected.contains)) {
       final quantity = int.tryParse(_unitsOf(product).text.trim()) ?? 0;
-      if (quantity < 1) {
-        _showMessage('Escribe las unidades de $product');
+      if (quantity < 1 || quantity > maxUnits) {
+        _showMessage('Escribe las unidades de $product ($unitsRangeMessage)');
         return;
       }
       transfers.add(Transfer(

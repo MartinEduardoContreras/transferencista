@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/product_record.dart';
 import '../services/photo_storage.dart';
+import '../utils/limits.dart';
 import '../widgets/brand_app_bar.dart';
 
 /// Registro de un producto durante la visita: exhibición, precio, visibilidad,
@@ -146,8 +147,8 @@ class _ProductCheckScreenState extends State<ProductCheckScreen> {
               },
               validator: (v) {
                 final units = int.tryParse((v ?? '').trim());
-                if (units == null || units < 0) {
-                  return 'Escribe 0 o un número mayor';
+                if (units == null || units < 0 || units > maxUnits) {
+                  return 'Escribe 0 o un número entre 1 y 999.999';
                 }
                 return null;
               },

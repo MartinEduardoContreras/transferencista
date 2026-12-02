@@ -282,10 +282,19 @@ class SqfliteStore implements LocalStore {
           ),
       ],
       plans: plans,
-      activeVisit: activeRows.isEmpty
-          ? null
-          : jsonDecode(activeRows.single['data'] as String) as Map<String, Object?>,
+      activeVisit: _decodeActive(activeRows),
     );
+  }
+
+  /// Lee la visita en curso guardada. Si el dato está dañado, devuelve null: la app
+  /// debe poder abrirse aunque la visita guardada no se pueda leer.
+  static Map<String, Object?>? _decodeActive(List<Map<String, Object?>> rows) {
+    if (rows.isEmpty) return null;
+    try {
+      return jsonDecode(rows.single['data'] as String) as Map<String, Object?>;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
