@@ -8,6 +8,15 @@ import 'pharmacy_detail_screen.dart';
 import 'visit_screen.dart';
 import '../widgets/brand_app_bar.dart';
 
+/// Color de la prioridad en la ruta, en escala de rojo (muy alta) a verde (muy baja).
+Color priorityColor(RoutePriority priority) => switch (priority) {
+      RoutePriority.muyAlta => const Color(0xFFFFCDD2),
+      RoutePriority.alta => const Color(0xFFFFE0B2),
+      RoutePriority.media => const Color(0xFFFFF9C4),
+      RoutePriority.baja => const Color(0xFFDCEDC8),
+      RoutePriority.muyBaja => const Color(0xFFC8E6C9),
+    };
+
 /// Planeación del día: las farmacias del plan de hoy, en orden de visita, y la cobertura.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -143,9 +152,7 @@ class HomeScreen extends StatelessWidget {
                         Chip(
                           label: Text('Prioridad ${planned[i].routePriority.label}'),
                           visualDensity: VisualDensity.compact,
-                          backgroundColor: planned[i].routePriority == RoutePriority.muyAlta && !repository.wasVisitedToday(planned[i])
-                              ? Theme.of(context).colorScheme.errorContainer
-                              : null,
+                          backgroundColor: priorityColor(planned[i].routePriority),
                         ),
                       ],
                     ),

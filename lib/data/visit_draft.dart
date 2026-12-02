@@ -185,6 +185,26 @@ class VisitDraft extends ChangeNotifier {
     _changed();
   }
 
+  /// Precarga los productos de la visita anterior de la farmacia para completarlos o
+  /// corregirlos. No se copian las fotos: cada visita tiene las suyas.
+  void prefillProducts(Iterable<ProductRecord> previous) {
+    for (final record in previous) {
+      records.putIfAbsent(
+        record.product,
+        () => ProductRecord(
+          product: record.product,
+          displayed: record.displayed,
+          priceVisible: record.priceVisible,
+          productVisible: record.productVisible,
+          units: record.units,
+          competitionPresent: record.competitionPresent,
+          popPresent: record.popPresent,
+          outOfStock: record.outOfStock,
+        ),
+      );
+    }
+  }
+
   void addPromotion(Promotion promotion) {
     promotions.add(promotion);
     _changed();

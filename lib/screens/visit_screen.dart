@@ -98,6 +98,9 @@ class _VisitScreenState extends State<VisitScreen> {
       checkIn: result.point!,
       locationService: widget.locationService,
     );
+    // Los productos de la visita anterior aparecen para completarlos o corregirlos.
+    final previous = widget.repository.lastVisit(widget.pharmacy);
+    if (previous != null) draft.prefillProducts(previous.products);
     widget.repository.beginVisit(draft);
     draft.onLeftRadius = _warnLeftRadius;
     setState(() => _draft = draft);
