@@ -62,7 +62,8 @@ Limitaciones actuales: los datos viven en memoria (se pierden al cerrar la app) 
   registrados en la visita anterior, menos el inventario actual. Sin historial, no se sugiere pedido.
 - Seguimiento a una semana: farmacias con 7 días o más desde su última visita, con venta estimada
   por semana, agotados y rotación de cada producto.
-- Fuera de alcance: devoluciones (no se registran todavía).
+- Fuera de alcance (decisión del equipo): devoluciones, y priorización automática de la planeación
+  por volumen, potencial, inventario y crecimiento. La priorización sigue siendo manual.
 
 - Pedido sugerido según inventario y rotación (paso 7: pedido sugerido/realizado).
 - Promociones, bonificaciones y obsequios aplicados en la visita (paso 5).
