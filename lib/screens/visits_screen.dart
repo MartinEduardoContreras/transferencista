@@ -8,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 import '../data/app_repository.dart';
 import '../models/visit.dart';
 import '../services/visits_export.dart';
+import '../widgets/follow_up_section.dart';
+import '../widgets/section_header.dart';
 import '../utils/format.dart';
 import 'visit_detail_screen.dart';
 import '../widgets/brand_app_bar.dart';
@@ -148,6 +150,10 @@ class VisitsScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
+              FollowUpSection(repository: repository),
+              const SizedBox(height: 16),
+              const SectionHeader(title: 'Visitas registradas'),
+              const SizedBox(height: 8),
               if (visits.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(24),

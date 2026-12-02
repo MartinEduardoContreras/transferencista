@@ -11,7 +11,7 @@ Base funcional: documento *Transferencista en Colombia* (proceso de 8 etapas).
 | 0 | Fundamentos: proyecto Flutter, arquitectura, tema, pruebas base | Hecho |
 | 1 | MVP local: ruta del día, preparación de visita, registro de visita | Hecho (datos de ejemplo) |
 | 2 | Evidencia en campo: GPS check-in/out y fotos antes/después (hecho); registro de trayecto transparente (hecho); firma del responsable de la droguería (hecho) | Hecho |
-| 3 | Pedido y seguimiento: pedido sugerido, seguimiento a la semana, recompra | Pendiente |
+| 3 | Planeación semanal, promociones, pedido sugerido y seguimiento a una semana | Hecho |
 | 4 | Backend: base de datos, sincronización offline, login y roles | Pendiente |
 | 5 | Indicadores y piloto: dashboard KPIs, pruebas con usuarios, despliegue | Pendiente |
 
@@ -54,7 +54,15 @@ Limitaciones actuales: los datos viven en memoria (se pierden al cerrar la app) 
 - Firma digital del responsable de la farmacia.
 - Permisos de ubicación y cámara en Android e iOS (`Info.plist` y `AndroidManifest.xml`).
 
-## Fase 3 — Pedido y seguimiento (pendiente)
+## Fase 3 — Planeación, promociones y pedido (hecho)
+
+- Planeación semanal: vista Semana y copiar el plan de un día a otros días (omite días pasados y días con visitas).
+- Promociones, bonificaciones y obsequios en la visita (la bonificación indica compra y unidades regaladas).
+- Pedido sugerido a 15 días: la venta estimada entre dos visitas finalizadas, descontando los pedidos
+  registrados en la visita anterior, menos el inventario actual. Sin historial, no se sugiere pedido.
+- Seguimiento a una semana: farmacias con 7 días o más desde su última visita, con venta estimada
+  por semana, agotados y rotación de cada producto.
+- Fuera de alcance: devoluciones (no se registran todavía).
 
 - Pedido sugerido según inventario y rotación (paso 7: pedido sugerido/realizado).
 - Promociones, bonificaciones y obsequios aplicados en la visita (paso 5).

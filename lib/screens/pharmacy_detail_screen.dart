@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/app_repository.dart';
 import '../models/pharmacy.dart';
+import '../services/stock_analysis.dart';
 import '../models/product_record.dart';
 import '../services/location_service.dart';
 import '../utils/format.dart';
@@ -87,6 +88,11 @@ class _PharmacyDetailScreenState extends State<PharmacyDetailScreen> {
         final lastVisit = repo.lastVisit(p);
         final visitedToday = repo.wasVisitedToday(p);
         final products = repo.catalog;
+        // Pedido sugerido según la venta estimada entre visitas finalizadas.
+        final stock = analyzeStock([
+          for (final v in repo.visits)
+            if (v.pharmacyId == p.id) v,
+        ]);
         // Inventario estimado solo para productos con registros en esta farmacia.
         final withHistory = [
           for (final product in products)
@@ -161,6 +167,22 @@ class _PharmacyDetailScreenState extends State<PharmacyDetailScreen> {
                     InfoRow(product, _estimatedUnits(repo.lastProductRecord(p, product))),
                   if (withHistory.isEmpty)
                     const InfoRow('Sin inventario registrado', '—'),
+                ],
+              ),
+              const SizedBox(height: 12),
+              InfoSection(
+                title: 'Pedido sugerido ($coverageDays días)',
+                rows: [
+                  for (final s in stock)
+                    InfoRow(
+                      s.product,
+                      !s.hasHistory
+                          ? 'Sin historial'
+                          : s.suggestedOrder > 0
+                              ? 'Pedir ${s.suggestedOrder} unid.'
+                              : 'Sin pedido',
+                    ),
+                  if (stock.isEmpty) const InfoRow('Sin historial', '—'),
                 ],
               ),
               if (lastVisit != null) ...[

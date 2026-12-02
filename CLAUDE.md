@@ -17,7 +17,7 @@ Idioma de la app, comentarios y documentación: **español**.
 | 0 | Fundamentos: proyecto Flutter, arquitectura, tema, pruebas base | Hecho |
 | 1 | MVP local: ruta del día, preparación de visita, registro de visita (datos de ejemplo en memoria) | Hecho |
 | 2 | GPS check-in/out, fotos antes/después, firma, permisos de ubicación y cámara, registro de trayecto | Hecho |
-| 3 | Planeación semanal y promociones en la visita (pedido sugerido y seguimiento quedan para después; sin datos de compra) | En curso |
+| 3 | Planeación semanal, promociones, bonificaciones y obsequios, pedido sugerido a 15 días y seguimiento a una semana (estimados con el inventario de las visitas) | Hecho |
 | 4 | Base de datos local offline, backend, sincronización, login y roles | Pendiente |
 | 5 | Dashboard de KPIs, piloto, despliegue en Google Play e iOS (TestFlight) | Pendiente |
 
