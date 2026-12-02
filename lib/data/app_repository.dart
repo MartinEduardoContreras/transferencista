@@ -182,6 +182,34 @@ class AppRepository extends ChangeNotifier {
     await _store.savePlan(key, pharmacyIds);
   }
 
+  /// Si el plan de [day] se puede reemplazar: no es un día pasado y ninguna
+  /// farmacia de ese plan tiene visita realizada o en curso.
+  bool canReplacePlanOn(DateTime day) {
+    final key = startOfDay(day);
+    if (key.isBefore(startOfDay(DateTime.now()))) return false;
+    return !planFor(key).any(
+      (p) => hasVisitRecordOn(p, key) || isVisitInProgressOn(p, key),
+    );
+  }
+
+  /// Copia el plan de [from] a cada día de [targets], reemplazando el plan de esos días.
+  /// No copia a los días que no se pueden reemplazar (ver [canReplacePlanOn]) ni al
+  /// día de origen. Devuelve los días que se omitieron.
+  Future<List<DateTime>> copyPlan(DateTime from, Iterable<DateTime> targets) async {
+    final source = startOfDay(from);
+    final ids = planIds(source);
+    final skipped = <DateTime>[];
+    for (final target in targets.map(startOfDay)) {
+      if (target == source) continue;
+      if (!canReplacePlanOn(target)) {
+        skipped.add(target);
+        continue;
+      }
+      await setPlan(target, ids);
+    }
+    return skipped;
+  }
+
   Pharmacy? pharmacyById(String id) {
     final matches = _pharmacies.where((p) => p.id == id);
     return matches.isEmpty ? null : matches.first;
@@ -191,6 +219,14 @@ class AppRepository extends ChangeNotifier {
 
   /// Si la farmacia tiene una visita registrada en el día [day].
   bool wasVisitedOn(Pharmacy pharmacy, DateTime day) {
+    return _visits.any(
+      (v) => v.finalized && v.pharmacyId == pharmacy.id && _isSameDay(v.arrival, day),
+    );
+  }
+
+  /// Si la farmacia tiene algún registro de visita en el día [day]: finalizada o
+  /// cerrada sin finalizar. Sirve para bloquear el plan de ese día.
+  bool hasVisitRecordOn(Pharmacy pharmacy, DateTime day) {
     return _visits.any(
       (v) => v.pharmacyId == pharmacy.id && _isSameDay(v.arrival, day),
     );

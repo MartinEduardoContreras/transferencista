@@ -63,6 +63,33 @@ class HomeScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              // Una visita de otro día que sigue abierta bloquea las visitas de hoy:
+              // se ofrece cerrarla sin finalizar.
+              if (repository.activeVisit != null &&
+                  startOfDay(repository.activeVisit!.arrival) != startOfDay(today))
+                Card(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  child: ListTile(
+                    leading: const Icon(Icons.warning_amber),
+                    title: Text(
+                      'Visita sin cerrar: ${repository.activeVisit!.pharmacy.name}',
+                    ),
+                    subtitle: Text(
+                      'Llegada del ${formatDate(repository.activeVisit!.arrival)}. '
+                      'Ciérrala sin finalizar para poder visitar hoy.',
+                    ),
+                    trailing: TextButton(
+                      onPressed: () => _openVisit(
+                        context,
+                        repository.activeVisit!.pharmacy,
+                      ),
+                      child: const Text('Cerrar'),
+                    ),
+                  ),
+                ),
+              if (repository.activeVisit != null &&
+                  startOfDay(repository.activeVisit!.arrival) != startOfDay(today))
+                const SizedBox(height: 12),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

@@ -1,5 +1,6 @@
 import 'geo_point.dart';
 import 'product_record.dart';
+import 'promotion.dart';
 import 'track_point.dart';
 import 'transfer.dart';
 import 'visit_photo.dart';
@@ -10,7 +11,7 @@ class Visit {
     required this.id,
     required this.pharmacyId,
     required this.arrival,
-    required this.departure,
+    this.departure,
     this.products = const [],
     this.transfers = const [],
     this.competitors = '',
@@ -23,6 +24,7 @@ class Visit {
     this.signerName = '',
     this.signaturePath,
     this.trainingNotes = '',
+    this.promotions = const [],
   });
 
   final String id;
@@ -30,7 +32,14 @@ class Visit {
 
   /// Hora del check-in (llegada). Coincide con la ubicación de [checkIn].
   final DateTime arrival;
-  final DateTime departure;
+
+  /// Hora de salida. Null cuando la visita se cerró sin finalizar: no tuvo firma ni
+  /// check-out, y no tiene duración.
+  final DateTime? departure;
+
+  /// Si la visita se finalizó (firmada y con check-out). Una visita cerrada sin
+  /// finalizar no cuenta como visitada.
+  bool get finalized => departure != null;
 
   /// Ubicación GPS al llegar y al salir de la farmacia.
   final GeoPoint? checkIn;
@@ -62,5 +71,9 @@ class Visit {
   /// Detalles de la capacitación realizada en la farmacia (texto libre).
   final String trainingNotes;
 
-  Duration get duration => departure.difference(arrival);
+  /// Promociones, bonificaciones y obsequios aplicados en la visita.
+  final List<Promotion> promotions;
+
+  /// Duración de la visita, o null si no se finalizó.
+  Duration? get duration => departure?.difference(arrival);
 }

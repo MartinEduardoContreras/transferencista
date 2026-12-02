@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/geo_point.dart';
 import '../models/pharmacy.dart';
 import '../models/product_record.dart';
+import '../models/promotion.dart';
 import '../models/track_point.dart';
 import '../models/transfer.dart';
 import '../models/visit.dart';
@@ -13,7 +14,19 @@ import '../models/visit_photo.dart';
 import 'local_store.dart';
 
 const _dbName = 'transferencista.db';
-const _dbVersion = 7;
+const _dbVersion = 10;
+
+/// Promociones, bonificaciones y obsequios de una visita. Se creó en la versión 8.
+const _visitPromotionsTable = '''
+  CREATE TABLE visit_promotions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    visit_id TEXT NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    description TEXT NOT NULL,
+    product TEXT,
+    quantity INTEGER,
+    bonus_quantity INTEGER
+  )''';
 
 /// Visita en ejecución (un solo registro, id = 1), guardada como JSON. Se creó en la
 /// versión 7 para no perder la visita si la app se cierra antes de finalizarla.
@@ -82,6 +95,7 @@ const _schema = <String>[
     pharmacy_id TEXT NOT NULL,
     arrival_ms INTEGER NOT NULL,
     departure_ms INTEGER NOT NULL,
+    finalized INTEGER NOT NULL DEFAULT 1,
     checks TEXT NOT NULL DEFAULT '[]',
     inventory TEXT NOT NULL DEFAULT '{}',
     competitors TEXT NOT NULL DEFAULT '',
@@ -118,6 +132,7 @@ const _schema = <String>[
     distance REAL NOT NULL
   )''',
   _activeVisitTable,
+  _visitPromotionsTable,
 ];
 
 /// Implementación del almacenamiento local con SQLite (sqflite).
@@ -158,6 +173,16 @@ class SqfliteStore implements LocalStore {
         if (oldVersion < 7) {
           await db.execute(_activeVisitTable);
         }
+        if (oldVersion < 8) {
+          await db.execute(_visitPromotionsTable);
+        }
+        if (oldVersion < 9) {
+          // Las visitas anteriores ya estaban finalizadas.
+          await db.execute('ALTER TABLE visits ADD COLUMN finalized INTEGER NOT NULL DEFAULT 1');
+        }
+        if (oldVersion < 10) {
+          await db.execute('ALTER TABLE visit_promotions ADD COLUMN bonus_quantity INTEGER');
+        }
       },
     );
     return SqfliteStore._(db);
@@ -173,6 +198,20 @@ class SqfliteStore implements LocalStore {
     final trackRows = await _db.query('track_points', orderBy: 'id');
     final planRows = await _db.query('plan_items', orderBy: 'day, position');
     final activeRows = await _db.query('active_visit');
+    final promotionRows = await _db.query('visit_promotions', orderBy: 'id');
+
+    final promotionsByVisit = <String, List<Promotion>>{};
+    for (final row in promotionRows) {
+      promotionsByVisit.putIfAbsent(row['visit_id'] as String, () => []).add(
+            Promotion(
+              kind: PromotionKind.values.byName(row['kind'] as String),
+              description: row['description'] as String,
+              product: row['product'] as String?,
+              quantity: row['quantity'] as int?,
+              bonusQuantity: row['bonus_quantity'] as int?,
+            ),
+          );
+    }
 
     final productsByVisit = <String, List<ProductRecord>>{};
     for (final row in productRows) {
@@ -239,6 +278,7 @@ class SqfliteStore implements LocalStore {
             transfers: transfersByVisit[row['id'] as String] ?? const [],
             photos: photosByVisit[row['id'] as String] ?? const [],
             track: trackByVisit[row['id'] as String] ?? const [],
+            promotions: promotionsByVisit[row['id'] as String] ?? const [],
           ),
       ],
       plans: plans,
@@ -303,7 +343,9 @@ class SqfliteStore implements LocalStore {
           'id': visit.id,
           'pharmacy_id': visit.pharmacyId,
           'arrival_ms': visit.arrival.millisecondsSinceEpoch,
-          'departure_ms': visit.departure.millisecondsSinceEpoch,
+          // Sin salida, la columna guarda la llegada; el indicador `finalized` dice si aplica.
+          'departure_ms': (visit.departure ?? visit.arrival).millisecondsSinceEpoch,
+          'finalized': visit.finalized ? 1 : 0,
           'competitors': visit.competitors,
           'notes': visit.notes,
           'check_in_lat': visit.checkIn?.latitude,
@@ -343,6 +385,18 @@ class SqfliteStore implements LocalStore {
           'product': transfer.product,
           'distributor': transfer.distributor,
           'quantity': transfer.quantity,
+        });
+      }
+
+      await txn.delete('visit_promotions', where: 'visit_id = ?', whereArgs: [visit.id]);
+      for (final promo in visit.promotions) {
+        await txn.insert('visit_promotions', {
+          'visit_id': visit.id,
+          'kind': promo.kind.name,
+          'description': promo.description,
+          'product': promo.product,
+          'quantity': promo.quantity,
+          'bonus_quantity': promo.bonusQuantity,
         });
       }
 
@@ -405,6 +459,7 @@ class SqfliteStore implements LocalStore {
     required List<Transfer> transfers,
     required List<VisitPhoto> photos,
     required List<TrackPoint> track,
+    required List<Promotion> promotions,
   }) {
     GeoPoint? geo(String latKey, String lngKey, String accKey) {
       final lat = row[latKey] as double?;
@@ -421,7 +476,9 @@ class SqfliteStore implements LocalStore {
       id: row['id'] as String,
       pharmacyId: row['pharmacy_id'] as String,
       arrival: DateTime.fromMillisecondsSinceEpoch(row['arrival_ms'] as int),
-      departure: DateTime.fromMillisecondsSinceEpoch(row['departure_ms'] as int),
+      departure: (row['finalized'] as int? ?? 1) == 1
+          ? DateTime.fromMillisecondsSinceEpoch(row['departure_ms'] as int)
+          : null,
       products: products,
       transfers: transfers,
       competitors: row['competitors'] as String,
@@ -434,6 +491,7 @@ class SqfliteStore implements LocalStore {
       signerName: (row['signer_name'] as String?) ?? '',
       signaturePath: row['signature_path'] as String?,
       trainingNotes: (row['training_notes'] as String?) ?? '',
+      promotions: promotions,
     );
   }
 }

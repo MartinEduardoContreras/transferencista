@@ -84,9 +84,12 @@ class VisitsScreen extends StatelessWidget {
       builder: (context, _) {
         final visits = repository.visits;
         final pharmaciesVisited = visits.map((v) => v.pharmacyId).toSet().length;
+        // El promedio de duración solo usa las visitas finalizadas.
+        final finishedVisits = visits.where((v) => v.finalized).toList();
         final totalMinutes =
-            visits.fold<int>(0, (sum, v) => sum + v.duration.inMinutes);
-        final avgMinutes = visits.isEmpty ? 0 : totalMinutes ~/ visits.length;
+            finishedVisits.fold<int>(0, (sum, v) => sum + v.duration!.inMinutes);
+        final avgMinutes =
+            finishedVisits.isEmpty ? 0 : totalMinutes ~/ finishedVisits.length;
         final totalProducts =
             visits.fold<int>(0, (sum, v) => sum + v.products.length);
         final avgProducts = visits.isEmpty ? 0.0 : totalProducts / visits.length;
@@ -174,9 +177,12 @@ class VisitsScreen extends StatelessWidget {
                                 'Farmacia',
                           ),
                           subtitle: Text(
-                            '${formatTime(visit.arrival)} – '
-                            '${formatTime(visit.departure)} · '
-                            '${visit.duration.inMinutes} min',
+                            visit.finalized
+                                ? '${formatTime(visit.arrival)} – '
+                                    '${formatTime(visit.departure!)} · '
+                                    '${visit.duration!.inMinutes} min'
+                                : '${formatTime(visit.arrival)} · '
+                                    'No finalizada (salida y duración: No aplica)',
                           ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => _openVisit(context, visit),

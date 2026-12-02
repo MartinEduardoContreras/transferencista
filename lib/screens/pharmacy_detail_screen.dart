@@ -169,7 +169,12 @@ class _PharmacyDetailScreenState extends State<PharmacyDetailScreen> {
                   title: 'Última visita',
                   rows: [
                     InfoRow('Fecha', formatDate(lastVisit.arrival)),
-                    InfoRow('Duración', '${lastVisit.duration.inMinutes} min'),
+                    InfoRow(
+                      'Duración',
+                      lastVisit.duration == null
+                          ? 'No aplica'
+                          : '${lastVisit.duration!.inMinutes} min',
+                    ),
                     InfoRow('Productos revisados', '${lastVisit.products.length}'),
                   ],
                 ),

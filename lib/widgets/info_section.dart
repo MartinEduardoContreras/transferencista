@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'section_header.dart';
+
 /// Tarjeta con título y filas clave/valor, usada en la preparación de visita.
 class InfoSection extends StatelessWidget {
   const InfoSection({
@@ -17,14 +19,13 @@ class InfoSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: theme.textTheme.titleMedium),
+            SectionHeader(title: title),
             const SizedBox(height: 8),
             ...rows,
             if (footer != null) ...[

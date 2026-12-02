@@ -31,6 +31,8 @@ const visitsHeader = <String>[
   'Capacitación realizada',
   'Registro de trayecto',
   'Puntos de trayecto',
+  'Promociones',
+  'Estado de la visita',
 ];
 
 /// Visitas cuyo día de llegada está entre [from] y [to], ambos incluidos.
@@ -70,8 +72,8 @@ List<int> buildVisitsXlsx(
 List<String> _visitRow(Visit visit, Pharmacy? pharmacy) => [
       formatDate(visit.arrival),
       formatTime(visit.arrival),
-      formatTime(visit.departure),
-      '${visit.duration.inMinutes}',
+      visit.departure == null ? 'No aplica' : formatTime(visit.departure!),
+      visit.duration == null ? 'No aplica' : '${visit.duration!.inMinutes}',
       pharmacy?.name ?? '',
       pharmacy?.chain ?? '',
       pharmacy?.zone ?? '',
@@ -88,6 +90,8 @@ List<String> _visitRow(Visit visit, Pharmacy? pharmacy) => [
       visit.trainingNotes,
       visit.trackingConsent ? 'Aceptado' : 'No aceptado',
       '${visit.track.length}',
+      visit.promotions.map((p) => p.summary).join(' | '),
+      visit.finalized ? 'Finalizada' : 'No finalizada',
     ];
 
 String _productText(ProductRecord r) =>

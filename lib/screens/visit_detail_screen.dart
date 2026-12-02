@@ -45,8 +45,18 @@ class VisitDetailScreen extends StatelessWidget {
             rows: [
               InfoRow('Fecha', formatDate(visit.arrival)),
               InfoRow('Llegada', formatTime(visit.arrival)),
-              InfoRow('Salida', formatTime(visit.departure)),
-              InfoRow('Duración', '${visit.duration.inMinutes} min'),
+              InfoRow(
+                'Estado',
+                visit.finalized ? 'Finalizada' : 'No finalizada (sin firma ni salida)',
+              ),
+              InfoRow(
+                'Salida',
+                visit.departure == null ? 'No aplica' : formatTime(visit.departure!),
+              ),
+              InfoRow(
+                'Duración',
+                visit.duration == null ? 'No aplica' : '${visit.duration!.inMinutes} min',
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -122,6 +132,16 @@ class VisitDetailScreen extends StatelessWidget {
                         transfer.product,
                         '${transfer.distributor} · ${transfer.quantity} unidades',
                       ),
+                  ],
+          ),
+          const SizedBox(height: 12),
+          InfoSection(
+            title: 'Promociones, bonificaciones y obsequios',
+            rows: visit.promotions.isEmpty
+                ? [const InfoRow('Sin promociones', '—')]
+                : [
+                    for (final promo in visit.promotions)
+                      InfoRow(promo.kind.label, promo.detail),
                   ],
           ),
           const SizedBox(height: 12),

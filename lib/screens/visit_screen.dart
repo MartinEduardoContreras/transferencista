@@ -7,6 +7,8 @@ import '../data/distributors.dart';
 import '../data/visit_draft.dart';
 import '../models/pharmacy.dart';
 import '../models/product_record.dart';
+import '../models/promotion.dart';
+import '../widgets/section_header.dart';
 import '../models/transfer.dart';
 import '../models/visit.dart';
 import '../models/visit_photo.dart';
@@ -17,6 +19,7 @@ import '../widgets/signature_pad.dart';
 import '../utils/format.dart';
 import 'product_check_screen.dart';
 import 'product_picker_screen.dart';
+import 'promotion_screen.dart';
 import 'transfer_screen.dart';
 import '../widgets/brand_app_bar.dart';
 
@@ -185,9 +188,25 @@ class _VisitScreenState extends State<VisitScreen> {
     if (transfers != null && mounted) draft.addTransfers(transfers);
   }
 
+  Future<void> _addPromotion(VisitDraft draft) async {
+    final promotion = await Navigator.of(context).push<Promotion>(
+      MaterialPageRoute(
+        builder: (_) => PromotionScreen(catalog: widget.repository.catalog),
+      ),
+    );
+    if (promotion != null && mounted) draft.addPromotion(promotion);
+  }
+
   Future<void> _finish() async {
     final draft = _draft;
     if (draft == null) return;
+    // Solo se finaliza el mismo día de la llegada: la hora de salida debe ser real.
+    if (startOfDay(draft.arrival) != startOfDay(DateTime.now())) {
+      _showMessage(
+        'Esta visita es del ${formatDate(draft.arrival)}. Ciérrala sin finalizar.',
+      );
+      return;
+    }
     // La firma del responsable es obligatoria: sin ella no se guarda la visita.
     if (draft.signerName.text.trim().isEmpty) {
       _showMessage('Escribe el nombre del responsable de la droguería');
@@ -227,12 +246,61 @@ class _VisitScreenState extends State<VisitScreen> {
       signerName: draft.signerName.text.trim(),
       signaturePath: signaturePath,
       trainingNotes: draft.training.text.trim(),
+      promotions: List.of(draft.promotions),
     );
     // Guardar cierra la visita en ejecución y detiene el trayecto.
     await widget.repository.saveVisit(visit);
     if (!mounted) return;
     _showMessage('Visita registrada');
     // Vuelve a la primera pantalla (Hoy) y cierra la farmacia y la visita.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  /// Cierra la visita sin finalizarla: se guarda con lo capturado, sin firma, sin
+  /// check-out y sin hora de salida. Ya no se puede retomar.
+  Future<void> _closeWithoutFinishing(VisitDraft draft) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cerrar sin finalizar'),
+        content: const Text(
+          'La visita se guardará como no finalizada: sin firma, sin check-out y sin '
+          'hora de salida. No tendrá duración, no contará como visita realizada y '
+          'ya no se podrá retomar.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Cerrar sin finalizar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    final visit = Visit(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      pharmacyId: draft.pharmacy.id,
+      arrival: draft.arrival,
+      products: draft.records.values.toList(),
+      transfers: List.of(draft.transfers),
+      competitors: draft.competitors.text.trim(),
+      notes: draft.notes.text.trim(),
+      checkIn: draft.checkIn,
+      photos: List.of(draft.photos),
+      trackingConsent: draft.trackingConsent,
+      track: draft.track,
+      signerName: draft.signerName.text.trim(),
+      trainingNotes: draft.training.text.trim(),
+      promotions: List.of(draft.promotions),
+    );
+    await widget.repository.saveVisit(visit);
+    if (!mounted) return;
+    _showMessage('Visita cerrada sin finalizar');
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
@@ -309,6 +377,12 @@ class _VisitScreenState extends State<VisitScreen> {
         actions: [
           if (draft != null)
             IconButton(
+              tooltip: 'Cerrar sin finalizar',
+              icon: const Icon(Icons.event_busy_outlined),
+              onPressed: _busy ? null : () => _closeWithoutFinishing(draft),
+            ),
+          if (draft != null)
+            IconButton(
               tooltip: 'Descartar visita',
               icon: const Icon(Icons.delete_outline),
               onPressed: _busy ? null : _discard,
@@ -373,7 +447,7 @@ class _VisitScreenState extends State<VisitScreen> {
         ],
         if (draft != null) ...[
           const SizedBox(height: 16),
-          Text('Fotos de exhibición', style: theme.textTheme.titleMedium),
+          SectionHeader(title: 'Fotos de exhibición'),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -383,7 +457,7 @@ class _VisitScreenState extends State<VisitScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          Text('Productos en esta visita', style: theme.textTheme.titleMedium),
+          SectionHeader(title: 'Productos en esta visita'),
           const SizedBox(height: 4),
           Text(
             'Agrega los productos que encuentres con su cantidad. '
@@ -419,7 +493,7 @@ class _VisitScreenState extends State<VisitScreen> {
             label: const Text('Agregar producto'),
           ),
           const SizedBox(height: 16),
-          Text('Transferencias', style: theme.textTheme.titleMedium),
+          SectionHeader(title: 'Transferencias'),
           const SizedBox(height: 4),
           Text(
             'Pedidos de la farmacia: producto, distribuidor y cantidad. '
@@ -452,6 +526,37 @@ class _VisitScreenState extends State<VisitScreen> {
             onPressed: _busy ? null : () => _addTransfer(draft),
             icon: const Icon(Icons.add),
             label: const Text('Agregar transferencia'),
+          ),
+          const SizedBox(height: 16),
+          SectionHeader(title: 'Promociones, bonificaciones y obsequios'),
+          const SizedBox(height: 4),
+          Text(
+            'Beneficios que se ofrecen en el punto de venta durante la visita.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          if (draft.promotions.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Aún no hay promociones registradas.'),
+            ),
+          for (var i = 0; i < draft.promotions.length; i++)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.card_giftcard_outlined),
+                title: Text(draft.promotions[i].kind.label),
+                subtitle: Text(draft.promotions[i].detail),
+                trailing: IconButton(
+                  tooltip: 'Quitar promoción',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => draft.removePromotion(i),
+                ),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _addPromotion(draft),
+            icon: const Icon(Icons.add),
+            label: const Text('Agregar promoción'),
           ),
           const SizedBox(height: 16),
           TextField(

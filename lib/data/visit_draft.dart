@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/geo_point.dart';
 import '../models/pharmacy.dart';
 import '../models/product_record.dart';
+import '../models/promotion.dart';
 import '../models/track_point.dart';
 import '../models/transfer.dart';
 import '../models/visit_photo.dart';
@@ -68,6 +69,9 @@ class VisitDraft extends ChangeNotifier {
         quantity: map['quantity'] as int,
       ));
     }
+    for (final promo in (json['promotions'] as List<Object?>?) ?? const <Object?>[]) {
+      draft.promotions.add(_promotionFromJson(promo as Map<String, Object?>));
+    }
     draft.competitors.text = json['competitors'] as String;
     draft.notes.text = json['notes'] as String;
     draft.training.text = json['training'] as String;
@@ -116,6 +120,7 @@ class VisitDraft extends ChangeNotifier {
   /// Productos encontrados, indexados por nombre. El orden es el de registro.
   final Map<String, ProductRecord> records = {};
   final List<Transfer> transfers = [];
+  final List<Promotion> promotions = [];
   final TextEditingController competitors = TextEditingController();
   final TextEditingController notes = TextEditingController();
   final TextEditingController training = TextEditingController();
@@ -180,6 +185,16 @@ class VisitDraft extends ChangeNotifier {
     _changed();
   }
 
+  void addPromotion(Promotion promotion) {
+    promotions.add(promotion);
+    _changed();
+  }
+
+  void removePromotion(int index) {
+    promotions.removeAt(index);
+    _changed();
+  }
+
   void _changed() {
     if (_closed) return;
     notifyListeners();
@@ -232,6 +247,7 @@ class VisitDraft extends ChangeNotifier {
               'quantity': transfer.quantity,
             },
         ],
+        'promotions': [for (final promo in promotions) _promotionToJson(promo)],
         'competitors': competitors.text,
         'notes': notes.text,
         'training': training.text,
@@ -253,6 +269,22 @@ class VisitDraft extends ChangeNotifier {
             },
         ],
       };
+
+  static Map<String, Object?> _promotionToJson(Promotion promo) => {
+        'kind': promo.kind.name,
+        'description': promo.description,
+        'product': promo.product,
+        'quantity': promo.quantity,
+        'bonus_quantity': promo.bonusQuantity,
+      };
+
+  static Promotion _promotionFromJson(Map<String, Object?> json) => Promotion(
+        kind: PromotionKind.values.byName(json['kind'] as String),
+        description: json['description'] as String,
+        product: json['product'] as String?,
+        quantity: json['quantity'] as int?,
+        bonusQuantity: json['bonus_quantity'] as int?,
+      );
 
   static Map<String, Object?> _recordToJson(ProductRecord record) => {
         'product': record.product,
