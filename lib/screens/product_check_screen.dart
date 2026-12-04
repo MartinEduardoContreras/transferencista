@@ -82,7 +82,7 @@ class _ProductCheckScreenState extends State<ProductCheckScreen> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
           children: [
             Text('Foto del producto', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),

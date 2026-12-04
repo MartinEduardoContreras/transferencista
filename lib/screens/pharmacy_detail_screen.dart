@@ -115,7 +115,8 @@ class _PharmacyDetailScreenState extends State<PharmacyDetailScreen> {
             ],
           ),
           body: ListView(
-            padding: const EdgeInsets.all(16),
+            // El margen inferior evita que la barra de gestos tape el último botón.
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
             children: [
               InfoSection(
                 title: 'Información del cliente',

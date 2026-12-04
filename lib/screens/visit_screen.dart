@@ -406,7 +406,8 @@ class _VisitScreenState extends State<VisitScreen> {
     final checkedIn = draft != null;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      // El margen inferior evita que la barra de gestos tape los botones de la visita.
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
       children: [
         Card(
           child: Padding(
